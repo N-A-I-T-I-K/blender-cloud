@@ -626,7 +626,7 @@ def update_frame(scene: bpy.types.Scene, car: bpy.types.Object, frame: int) -> N
 
 def render_scene(scene: bpy.types.Scene, car: bpy.types.Object, args: argparse.Namespace) -> list[Path]:
     """Render the sequence."""
-    output_dir = Path(args.output_dir).expanduser().resolve()
+    output_dir = Path(args.output_dir).expanduser()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     if args.start_frame == args.end_frame:
