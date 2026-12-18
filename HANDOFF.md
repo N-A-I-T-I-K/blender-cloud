@@ -23,7 +23,7 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 
 ## In Progress
 
-- Supra drift scene ready for full render on GitHub Actions.
+- Supra drift scene: fixed render loop (per-frame update, camera track-to, python-exit-code), resolution-percentage now used. Ready for test run.
 
 ## Next Steps (manual, outside the repo)
 

@@ -600,17 +600,22 @@ def update_frame(scene: bpy.types.Scene, car: bpy.types.Object, frame: int) -> N
     car.location = (car_x, car_y, 0.0)
 
     # Rotate wheels
-    wheels_parent = car.children.get("Wheels")
+    wheels_parent = next((c for c in car.children if c.name == "Wheels"), None)
     if wheels_parent:
         wheels_parent.rotation_euler = (0, 0, math.radians(wheel_rot))
 
     # Camera position and aim
     cam_state = get_camera_state(frame)
     cx, cy, cz = cam_state[0], cam_state[1], cam_state[2]
+    target_x, target_y, target_z = cam_state[3], cam_state[4], cam_state[5]
     fov = cam_state[6]
     camera = scene.camera
     camera.location = (cx, cy, cz)
     camera.data.lens = fov
+
+    # Aim camera at target (track-to)
+    direction = Vector((target_x - cx, target_y - cy, target_z - cz))
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
     # Particle system visibility (only during drift)
     smoke_start = 540
@@ -625,24 +630,26 @@ def update_frame(scene: bpy.types.Scene, car: bpy.types.Object, frame: int) -> N
 # ── Render ────────────────────────────────────────────────────────
 
 def render_scene(scene: bpy.types.Scene, car: bpy.types.Object, args: argparse.Namespace) -> list[Path]:
-    """Render the sequence."""
+    """Render the sequence — one frame at a time through update_frame()."""
     output_dir = Path(args.output_dir).expanduser()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.start_frame == args.end_frame:
-        update_frame(scene, car, args.start_frame)
-        output_path = output_dir / "frame.png"
-        scene.render.filepath = str(output_path)
+    paths = []
+    for frame in range(args.start_frame, args.end_frame + 1):
+        scene.frame_set(frame)
+        update_frame(scene, car, frame)
+        path = output_dir / f"frame_{frame:04d}.png"
+        scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
-        return [output_path]
+        print(f"Saved {path}", flush=True)
+        paths.append(path)
 
-    scene.render.filepath = str(output_dir / "frame_")
-    bpy.ops.render.render(animation=True)
+    # Verify all paths exist
+    for p in paths:
+        if not p.exists():
+            raise RuntimeError(f"Rendered path does not exist: {p}")
 
-    return [
-        output_dir / f"frame_{frame:04d}.png"
-        for frame in range(args.start_frame, args.end_frame + 1)
-    ]
+    return paths
 
 
 def main() -> None:
