@@ -20,6 +20,7 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 10: Added `.github/workflows/render-cutaway.yml` — manual trigger with inputs for frame start, frame end, samples (default 32), and resolution percentage (default 50). Renders `scenes/cpu_cutaway.py` on Cycles CPU with denoising on and uploads frames as artifact. Second job assembles frames into MP4 (30 fps) with ffmpeg. Test run: frames 1-10 at 25% resolution.
 - Task 11: Added `scenes/supra_drift.py` — cinematic 60-second Supra MK5 drift scene. Low-poly car, sunset road, dynamic lighting, tire smoke, dust, and smooth cinematic camera tracking through 6 shots (wide establishing → low-angle tracking → drift → brake moment → slow-mo exit → final sunset). Renders on GitHub Actions via `render-supra-drift.yml` (1800 frames @ 30fps, 32 samples, 50% resolution, denoising on). All bugs fixed: tuple→Vector .normalized() crash, Blender 4.x Specular socket, per-frame render loop, camera track-to, python-exit-code, resolution-%.
 - Task 12: Supra drift scene closed — ready for full 1800-frame render.
+- Replaced supra_drift.py, render-supra-drift.yml, KNOWN_ISSUES.md with rebuilt versions: --python-exit-code 1, per-frame render loop, chunked parallel render. Next: test run frames 1-3.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
@@ -28,6 +29,7 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 
 ## Next Steps (manual, outside the repo)
 
+- **Supra drift test run**: run the rebuilt `render-supra-drift.yml` workflow with `frame-start=1`, `frame-end=3`, `samples=8`, `resolution-percentage=25`.
 - **Kaggle account B**: too new to run notebooks yet. When ready, retry with `kaggle kernels push -p render/`. Until then, use GitHub Actions for final renders.
 
 - **Repo secrets**: none are required by the current public-repo workflows (`.github/workflows/preview.yml` uses no secrets). Never commit tokens or `kaggle.json`; `.gitignore` blocks `kaggle.json` and output folders.

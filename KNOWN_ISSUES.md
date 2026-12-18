@@ -6,20 +6,19 @@
 
 ## Critical Issues
 
-### 1. Path Resolution — Absolute vs Relative
+### 1. "No files were found" on upload (REAL root causes)
 
-**Problem**: `Path.resolve()` converts relative paths to absolute. When Blender writes frames to an absolute path (e.g., `/home/runner/work/.../render/out/supra_drift/`), the upload step's glob pattern (`render/out/supra_drift/frame_*.png`) may not match if the working directory differs.
+**Symptom**: `Error: No files were found with the provided path: render/out/supra_drift/frame_*.png`
 
-**Root cause**: `--python-exit-code 1` was also missing — Blender exits 0 even when the script raises, hiding errors. Additionally, the old `render_scene()` used `bpy.ops.render.render(animation=True)` which writes frames via Blender's internal naming, but the upload step expected `frame_XXXX.png` — single-frame renders wrote `frame.png` instead.
+**What it was NOT**: `Path.resolve()`. It only turns a relative path into an absolute path to the *same* place, so it does not break the upload glob. Removing it changed nothing.
 
-**Fix**: 
-- Remove `.resolve()` from `output_dir` so frames are written to the relative path.
-- Add `--python-exit-code 1` to the blender command.
-- Rewrite `render_scene()` to render each frame through `update_frame()` with explicit `frame_XXXX.png` naming.
+**Real causes (all fixed)**:
+1. **Blender exits 0 when the Python script crashes.** `blender -b -P x.py` prints a traceback but returns success, so `set -e` never fires, the render step looks green and no frames exist. **Always run `blender -b --python-exit-code 1 -P ...`.**
+2. The script crashed during scene build (see issues 9-15), so nothing was rendered.
+3. Single-frame mode wrote `frame.png` instead of `frame_NNNN.png`, which does not match `frame_*.png`. Every frame is now written as `frame_NNNN.png`.
+4. `render(animation=True)` never called `update_frame()`, so the car/camera never moved. Each frame is now posed and rendered in a loop.
 
-**Prevention**: Always check whether `Path.resolve()` is needed. For GitHub Actions, relative paths are preferred because the working directory is the repository root. Also use `--python-exit-code 1` to catch script errors.
-
-**Related files**: `scenes/supra_drift.py:627-646`, `scenes/cpu_cutaway.py`
+**Prevention**: the verify step must FAIL (`test "$COUNT" -eq "$EXPECTED"`), not just print.
 
 ---
 
@@ -106,63 +105,37 @@
 
 ---
 
-### 9. Missing `--python-exit-code 1`
+### 9. Blender API / Python mistakes found in supra_drift.py
 
-**Problem**: Blender exits 0 even when the Python script raises an exception, so errors are hidden and the workflow step shows green.
+| Wrong | Why it fails | Right |
+|-------|--------------|-------|
+| `(0.5, -0.3, -0.8).normalized()` | tuples have no `.normalized()` | `Vector((0.5, -0.3, -0.8)).normalized()` |
+| `bpy.data.surfaces.new(...)` | `bpy.data.surfaces` does not exist | delete it; create a world with `bpy.data.worlds.new()` |
+| `bpy.context.scene.world` after `read_factory_settings(use_empty=True)` | there is no world (it is `None`) | `world = bpy.data.worlds.new(..); scene.world = world` |
+| `scene.cycles.denoiser = "OPTICAL"` | invalid enum | `"OPENIMAGEDENOISE"` |
+| `scene.cycles.use_denoising_hint`, `tile_size = 0` | property missing / invalid | remove |
+| `obj.children["Wheels"] = ...` / `children.get()` | `children` is a read-only tuple | create the object, set `child.parent = parent`, iterate `children` |
+| `add_cylinder(..., parent=...)` | function had no `parent` parameter | add the parameter |
+| `material.transparent`, `bsdf.inputs["Specular"]` | removed / renamed in 4.x | drop it / `"Specular IOR Level"` |
+| `emptyobject.particle_systems.new()` | not an API; empties cannot hold particles | particle modifier on a mesh (not used now) |
+| `get_camera_state`: `range(1, 9)` on 8-tuple | IndexError | `range(1, len(row))` |
+| `get_car_position` last-keyframe branch | returned (y, x) while others returned (x, y) | same order everywhere |
+| `scene.view_settings.look = "AgX - ..."` | look names differ between 4.x versions | leave at default |
+| `bpy.ops.mesh.primitive_*` + `transform_apply` | needs UI/selection context | build meshes with `from_pydata` |
 
-**Fix**: Add `--python-exit-code 1` to the blender command: `blender -b --python-exit-code 1 -P scenes/supra_drift.py -- ...`
+**Prevention**: avoid `bpy.ops` in headless scripts; check names against the Blender 4.2 Python API docs.
 
-**Related files**: `.github/workflows/render-supra-drift.yml`
+### 10. Scene logic fixes
+- Wheels are individual pivot empties spun on their own axis (spinning a shared parent orbits the wheels around the car).
+- Camera always aims at the car with `point_at()`.
+- Car yaw is set (-90 degrees points +X nose down -Y); the road is long enough (y -60..40) for the whole car path.
 
----
+### 11. Frame count vs time limit
+1800 frames cannot render in one job inside 120 minutes. The workflow now has a `plan` job that splits the range into chunks (`chunk-size`, default 100) and renders them in parallel; `assemble` merges all `supra-frames-*` artifacts (`merge-multiple: true`).
+First time a new scene is rendered, test `frame-start=1 frame-end=3 samples=8 resolution-percentage=25` and look at the log timing before launching the full run.
 
-### 10. Single-frame naming bug
-
-**Problem**: Old `render_scene()` wrote single frames as `frame.png` instead of `frame_0001.png`, causing the upload glob `frame_*.png` to miss them.
-
-**Fix**: Rewrite `render_scene()` to render every frame through `update_frame()` with explicit `frame_XXXX.png` naming.
-
-**Related files**: `scenes/supra_drift.py:627-646`
-
----
-
-### 11. Missing per-frame update
-
-**Problem**: Old `render_scene()` called `bpy.ops.render.render(animation=True)` once, which didn't call `update_frame()` for each frame. Camera position, car position, and wheel rotation were static.
-
-**Fix**: Render each frame individually: call `scene.frame_set(frame)`, `update_frame(scene, car, frame)`, then `bpy.ops.render.render(write_still=True)`.
-
-**Related files**: `scenes/supra_drift.py:627-646`
-
----
-
-### 12. Camera not aimed at target
-
-**Problem**: `get_camera_state()` returns target_x/y/z at indices 3-5, but `update_frame()` only set the camera position, not its rotation. The camera wasn't tracking the car.
-
-**Fix**: Add track-to logic in `update_frame()`: `direction.to_track_quat('-Z', 'Y')` to aim the camera at its target.
-
-**Related files**: `scenes/supra_drift.py:607-613`
-
----
-
-### 13. Tuple vs Vector `.normalized()` (CRASH at import)
-
-**Problem**: `SUN_DIR = (0.5, -0.3, -0.8).normalized()` uses a plain tuple's `.normalized()` method, which doesn't exist. Crashes with `AttributeError: 'tuple' object has no attribute 'normalized'` at module import time.
-
-**Fix**: `SUN_DIR = Vector((0.5, -0.3, -0.8)).normalized()`.
-
-**Related files**: `scenes/supra_drift.py:93`
-
----
-
-### 14. Blender 4.x socket name changes
-
-**Problem**: Blender 4.x renamed "Specular" to "Specular IOR Level" on Principled BSDF. Direct indexing `bsdf.inputs["Specular"]` may raise KeyError.
-
-**Fix**: Use `.get("Specular IOR Level") or .get("Specular")` for forward compatibility.
-
-**Related files**: `scenes/supra_drift.py:412`
+### 12. workflow_dispatch input keys
+Only `description`, `required`, `default`, `type`, `options` are valid. `minimum`, `maximum` and `step` are not valid there.
 
 ---
 
@@ -196,15 +169,13 @@
 
 ---
 
-### Path Resolution in Blender Scripts
+### Running Blender in CI
 
-```python
-# Good: relative path (preferred for GitHub Actions)
-output_dir = Path(args.output_dir).expanduser()
-
-# Avoid: absolute path (can cause upload mismatches)
-output_dir = Path(args.output_dir).expanduser().resolve()
+```bash
+blender -b --python-exit-code 1 -P scenes/supra_drift.py -- --samples 32 --output-dir render/out/supra_drift
 ```
+
+Keep output paths relative to the repo root; write frames as `frame_NNNN.png`.
 
 ---
 
@@ -270,11 +241,7 @@ The workflow is currently specific to `supra_drift.py`. Consider:
 
 | Issue | Symptom | Fix |
 |-------|---------|-----|
-| Path resolution | Frames written but upload finds nothing | Remove `.resolve()` from `output_dir` |
-| Python exit code | Blender exits 0, errors hidden | Add `--python-exit-code 1` |
-| Single-frame naming | `frame.png` not matched by `frame_*.png` | Render via `update_frame()` with `frame_XXXX.png` |
-| Per-frame update | Static camera/car between frames | Call `update_frame()` per frame |
-| Camera aim | Camera not tracking target | Add `to_track_quat('-Z', 'Y')` |
+| Upload finds nothing | Render step green, no frames | `--python-exit-code 1`; fix the traceback; verify step must fail |
 | Artifact not found | "Unable to download artifact(s)" | Verify frames before upload, use explicit paths |
 | Glob mismatch | `frame_*.png` not matching files | Use `find` for verification, test glob locally |
 | Particle systems | Errors on `scene.particle_systems` | Use `object.particle_systems` |
@@ -288,7 +255,7 @@ The workflow is currently specific to `supra_drift.py`. Consider:
 ## When to Escalate
 
 Escalate to Claude when:
-- The upload/download issue persists after applying all fixes (python-exit-code, per-frame update, track-to)
+- The upload/download issue persists after applying all fixes
 - There are unexpected errors in the render or assemble steps
 - The frames are written but the glob pattern still doesn't match
 - There are timing issues between steps
@@ -300,4 +267,4 @@ Don't escalate when:
 
 ---
 
-*Last updated: 2025-12-18*
+*Last updated: 2026-12-18*

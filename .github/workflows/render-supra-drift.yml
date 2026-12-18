@@ -7,39 +7,72 @@ on:
         description: "First frame to render (1-1800)"
         type: number
         default: 1
-        minimum: 1
-        maximum: 1800
       frame-end:
         description: "Last frame to render (1-1800)"
         type: number
         default: 1800
-        minimum: 1
-        maximum: 1800
+      chunk-size:
+        description: "Frames per parallel job (smaller = more jobs, each finishes faster)"
+        type: number
+        default: 100
       samples:
         description: "Cycles samples per frame"
         type: number
         default: 32
-        minimum: 1
       resolution-percentage:
-        description: "Resolution percentage (25, 50, 75, 100)"
+        description: "Resolution percentage of 1280x720 (25, 50, 75, 100)"
         type: number
         default: 50
-        minimum: 10
-        maximum: 100
-        step: 10
 
 permissions:
   contents: read
 
-jobs:
-  render:
-    name: Render drift frames ${{ github.event.inputs.frame-start }}-${{ github.event.inputs.frame-end }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+env:
+  BLENDER_VERSION: "4.2.3"
+  OUTPUT_DIR: "render/out/supra_drift"
 
-    env:
-      BLENDER_VERSION: "4.2.3"
-      OUTPUT_DIR: "render/out/supra_drift"
+jobs:
+  plan:
+    name: Plan frame chunks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Split frame range into chunks
+        id: plan
+        env:
+          START: ${{ inputs.frame-start }}
+          END: ${{ inputs.frame-end }}
+          CHUNK: ${{ inputs.chunk-size }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          start, end, chunk = (int(float(os.environ[k])) for k in ("START", "END", "CHUNK"))
+          if not (1 <= start <= end <= 1800):
+              raise SystemExit(f"Invalid range {start}-{end}: need 1 <= start <= end <= 1800")
+          chunk = max(1, chunk)
+          include = []
+          f = start
+          while f <= end:
+              include.append({"start": f, "end": min(f + chunk - 1, end)})
+              f += chunk
+          if len(include) > 256:
+              raise SystemExit("Too many chunks (max 256): raise chunk-size")
+          print(f"{len(include)} chunk(s): {include}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write("matrix=" + json.dumps({"include": include}) + "\n")
+          PY
+
+  render:
+    name: Render frames ${{ matrix.start }}-${{ matrix.end }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
 
     steps:
       - name: Check out repository
@@ -52,33 +85,45 @@ jobs:
             libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 \
             libxkbcommon0 libsm6 libice6 libegl1 libgomp1
 
+      - name: Restore Blender cache
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
       - name: Install Blender
+        if: steps.blender-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           BLENDER_URL="https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
           mkdir -p "$HOME/blender"
           curl -fsSL --retry 3 -o /tmp/blender.tar.xz "$BLENDER_URL"
           tar -xJf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
+
+      - name: Add Blender to PATH
+        run: |
           echo "$HOME/blender" >> "$GITHUB_PATH"
           "$HOME/blender/blender" --version
 
       - name: Create output directory
-        run: mkdir -p ${{ env.OUTPUT_DIR }}
+        run: mkdir -p "$OUTPUT_DIR"
 
       - name: Render Supra drift frames
+        env:
+          SAMPLES: ${{ inputs.samples }}
+          PCT: ${{ inputs.resolution-percentage }}
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
         run: |
           set -euo pipefail
-          SAMPLES="${{ github.event.inputs.samples }}"
-          START="${{ github.event.inputs.frame-start }}"
-          END="${{ github.event.inputs.frame-end }}"
-          PCT="${{ github.event.inputs.resolution-percentage }}"
-          RES_X=$((1280 * PCT / 100))
-          RES_Y=$((720 * PCT / 100))
-
-          echo "Rendering Supra drift frames ${START}-${END} at ${PCT}% resolution (${RES_X}x${RES_Y}), ${SAMPLES} samples..."
+          PCT="${PCT%.*}"
+          RES_X=$(( 1280 * PCT / 100 ))
+          RES_Y=$(( 720 * PCT / 100 ))
+          echo "Frames ${START}-${END}, ${RES_X}x${RES_Y}, ${SAMPLES} samples"
           echo "Working directory: $(pwd)"
-          echo "Output directory: ${{ env.OUTPUT_DIR }}"
 
+          # --python-exit-code 1: without it Blender exits 0 even when the script crashes
           blender -b --python-exit-code 1 -P scenes/supra_drift.py -- \
             --device CPU \
             --samples "$SAMPLES" \
@@ -86,73 +131,67 @@ jobs:
             --end-frame "$END" \
             --resolution-x "$RES_X" \
             --resolution-y "$RES_Y" \
-            --output-dir ${{ env.OUTPUT_DIR }}
+            --output-dir "$OUTPUT_DIR"
 
-      - name: Verify frames before upload
-        id: verify
+      - name: Verify rendered frames
+        env:
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
         run: |
-          OUTPUT_DIR="${{ env.OUTPUT_DIR }}"
-          echo "=== Output directory ==="
-          ls -la "$OUTPUT_DIR/"
+          EXPECTED=$(( END - START + 1 ))
           COUNT=$(find "$OUTPUT_DIR" -maxdepth 1 -name 'frame_*.png' | wc -l)
-          echo "Frames: $COUNT"
-          ls "$OUTPUT_DIR"/frame_*.png 2>/dev/null | head -10
-          echo "=== All PNG files ==="
-          find . -name "*.png" -type f | head -30
-          test "$COUNT" -gt 0 || (echo "ERROR: No frames found!" && exit 1)
+          echo "Frames found: $COUNT (expected $EXPECTED)"
+          ls -la "$OUTPUT_DIR" | head -20
+          test "$COUNT" -eq "$EXPECTED"
 
       - name: Upload frames artifact
         uses: actions/upload-artifact@v4
         with:
-          name: supra-drift-frames
+          name: supra-frames-${{ matrix.start }}-${{ matrix.end }}
           path: ${{ env.OUTPUT_DIR }}/frame_*.png
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
   assemble:
     name: Assemble MP4 (30 fps)
     runs-on: ubuntu-latest
     needs: render
-    timeout-minutes: 15
-
-    env:
-      OUTPUT_DIR: "render/out/supra_drift"
+    timeout-minutes: 30
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Download frames
+      - name: Download all frame chunks
         uses: actions/download-artifact@v4
         with:
-          name: supra-drift-frames
+          pattern: supra-frames-*
+          merge-multiple: true
           path: ${{ env.OUTPUT_DIR }}
 
-      - name: List downloaded frames
-        if: always()
+      - name: Verify download
         run: |
-          echo "=== Downloaded files ==="
-          ls -la ${{ env.OUTPUT_DIR }}/
-          echo "Frame count: $(find ${{ env.OUTPUT_DIR }} -name 'frame_*.png' 2>/dev/null | wc -l)"
+          COUNT=$(find "$OUTPUT_DIR" -maxdepth 1 -name 'frame_*.png' | wc -l)
+          echo "Frames downloaded: $COUNT"
+          ls "$OUTPUT_DIR" | head -5
+          test "$COUNT" -gt 0
 
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
       - name: Assemble MP4 with ffmpeg
         run: |
           set -euo pipefail
-          OUTPUT="${{ env.OUTPUT_DIR }}/supra_drift.mp4"
-
+          OUTPUT="$OUTPUT_DIR/supra_drift.mp4"
           ffmpeg -y \
             -framerate 30 \
             -pattern_type glob \
-            -i '${{ env.OUTPUT_DIR }}/frame_*.png' \
+            -i "$OUTPUT_DIR/frame_*.png" \
+            -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
             -c:v libx264 \
             -crf 18 \
             -pix_fmt yuv420p \
             "$OUTPUT"
-
-          echo "Assembled MP4: $OUTPUT"
           ls -lh "$OUTPUT"
 
       - name: Upload MP4 artifact
