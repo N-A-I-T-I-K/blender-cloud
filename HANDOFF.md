@@ -15,20 +15,28 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 5: Added `.github/workflows/preview.yml` - triggered on pushes touching `scenes/**` or the workflow (and `workflow_dispatch`); installs Blender 4.2.3 on `ubuntu-latest`, runs `blender -b -P scenes/scene.py` on Cycles CPU with 8 samples at 960x540, and uploads `render/out/frame.png` as the `preview-frame` artifact.
 - Task 6: Added `render/render_notebook.py` and `render/kernel-metadata.json` - Kaggle script kernel with `enable_gpu: true` and `enable_internet: true`; installs Blender 4.2.3 and runtime libraries, clones `N-A-I-T-I-K/blender-cloud` (`main`) without credentials, runs the selected scene with `--device CUDA`, and writes frames to `/kaggle/working/output`. Kernel `id` is a placeholder (`YOUR_KAGGLE_USERNAME/inside-the-machine-gpu`) until the user fills in their Kaggle username.
 - Task 7: Added `render/README.md` - documents `kaggle kernels push -p render/`, status checks, fetching frames with `kaggle kernels output ... -p render/out/kaggle`, the config constants in `render_notebook.py`, and using a second Kaggle account through `KAGGLE_CONFIG_DIR` on PowerShell, cmd, and bash. Credentials stay outside the repo.
-- Task 8: Added `scenes/cpu_cutaway.py` - first Inside The Machine scene: green package PCB, dark silicon die, metallic heat spreader with a quarter cut away (three quadrants + perimeter skirt walls), 14x14 gold pin grid built as one bmesh object, dark studio platform, three-point area lighting, and a 35 deg-started linear 360 deg camera orbit over 240 frames (8 s at 30 fps, 1.5 deg per frame) so frame 240 flows into frame 1 seamlessly. Accepts the same CLI flags as `scene.py`, defaults to `render/out/cpu_cutaway/frame_####.png`, and can render the full loop in one command.
+- Task 8: Added `scenes/cpu_cutaway.py` - first Inside The Machine scene: green package PCB, blue silicon die on a gold die-attach pad, metallic heat spreader with a quarter cut away (three quadrants + perimeter skirt walls), 14x14 gold pin grid built as one bmesh object, dark studio platform and floating CPU tilt, four area lights plus a camera-ray/reflection split world, and a 45 deg-started linear 360 deg camera orbit over 240 frames (8 s at 30 fps, 1.5 deg per frame) so frame 240 flows into frame 1 seamlessly. Accepts the same CLI flags as `scene.py`, defaults to 1280x720 at 32 samples into `render/out/cpu_cutaway/frame_####.png`, and renders the full loop in one command.
+- Task 9: Final commit and push; repo is clean and all tasks are complete.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
 
-- Nothing. Tasks 1-8 are complete and pushed; final task 9 handoff and any cloud smoke verification for the cutaway remain.
+- Nothing. Tasks 1-9 are complete and pushed.
 
-## Next Steps
+## Next Steps (manual, outside the repo)
 
-- Task 9: Final commit and push, then hand over the manual checklist (repo secrets, first Actions job, first Kaggle kernel).
-- Manual after handoff: replace `YOUR_KAGGLE_USERNAME` in `render/kernel-metadata.json`, authenticate the Kaggle CLI outside the repo, run `kaggle kernels push -p render/`, then fetch frames with `kaggle kernels output`.
-- For the cutaway on Kaggle, edit `render/render_notebook.py` constants to `SCENE = "scenes/cpu_cutaway.py"`, `START_FRAME = 1`, `END_FRAME = 240`, and raise `SAMPLES` if desired before pushing.
+- **Repo secrets**: none are required by the current public-repo workflows (`.github/workflows/preview.yml` uses no secrets). Never commit tokens or `kaggle.json`; `.gitignore` blocks `kaggle.json` and output folders.
+- **First Actions job**: already verified - `Preview Render` runs completed with **success** (see Verified Cloud Runs below). To re-run one manually: GitHub repo -> Actions -> Preview Render -> Run workflow, or `gh workflow run preview.yml`, then `gh run list --workflow preview.yml --limit 3` and `gh run view <id>`.
+- **First Kaggle kernel**:
+  1. Edit `render/kernel-metadata.json` and replace `YOUR_KAGGLE_USERNAME` with your Kaggle username.
+  2. For the cutaway loop, edit the constants at the top of `render/render_notebook.py`: `SCENE = "scenes/cpu_cutaway.py"`, `START_FRAME = 1`, `END_FRAME = 240`, and optionally raise `SAMPLES`.
+  3. Authenticate the Kaggle CLI outside the repo (place `kaggle.json` in `%USERPROFILE%\.kaggle\kaggle.json` or set `KAGGLE_CONFIG_DIR`).
+  4. Push the kernel: `kaggle kernels push -p render/`; check status with `kaggle kernels status <username>/inside-the-machine-gpu`; fetch frames with `kaggle kernels output <username>/inside-the-machine-gpu -p render/out/kaggle`.
+  5. If using a second Kaggle account, set `KAGGLE_CONFIG_DIR` to that account's folder (PowerShell/cmd/bash snippets are in `render/README.md`). Kaggle may require phone verification before GPU is enabled.
+  6. Commit and push the edited username/scene constants only if they contain no credentials.
 
-## Verified Cloud Run
+## Verified Cloud Runs
 
 - GitHub Actions `Preview Render` run `50220696761` (commit `1616710`) completed with **success** on all steps, including `Install Blender`, `Render preview frame on CPU`, and `Upload preview frame artifact` (`preview-frame` artifact containing `render/out/frame.png`).
 - Earlier run `50220674454` was superseded/cancelled by the workflow's concurrency group when the cleanup commit was pushed; it is not a failure.
+- Temporary branch `test/cutaway-smoke` (now deleted locally and remotely) ran `Cutaway Smoke Test` on the polished `scenes/cpu_cutaway.py`: run `50222094195` (commit `2d0dc35`, before polish commits were cherry-picked to `main`) completed with **success**, rendering `frame.png` at 960x540 / 12 samples CPU with Cycles and uploading artifact `cutaway-smoke-frame`; visual check confirmed the cutaway die, heat spreader, pin grid and package read clearly. Reusable smoke render command: `blender -b -P scenes/cpu_cutaway.py -- --device CPU --samples 12 --start-frame 1 --end-frame 1 --resolution-x 960 --resolution-y 540 --output-dir render/out/smoke`.
