@@ -14,15 +14,20 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 4: Added `scenes/scene.py` - headless `bpy` script that builds one cube, a sun light, and a camera, renders with Cycles to `render/out/frame.png` (single frame) or `frame_####.png` (multi-frame), and accepts `--start-frame`, `--end-frame`, `--samples`, `--device` (`CPU`/`CUDA`), `--resolution-x`, `--resolution-y`, and `--output-dir` after Blender's `--` separator.
 - Task 5: Added `.github/workflows/preview.yml` - triggered on pushes touching `scenes/**` or the workflow (and `workflow_dispatch`); installs Blender 4.2.3 on `ubuntu-latest`, runs `blender -b -P scenes/scene.py` on Cycles CPU with 8 samples at 960x540, and uploads `render/out/frame.png` as the `preview-frame` artifact.
 - Task 6: Added `render/render_notebook.py` and `render/kernel-metadata.json` - Kaggle script kernel with `enable_gpu: true` and `enable_internet: true`; installs Blender 4.2.3 and runtime libraries, clones `N-A-I-T-I-K/blender-cloud` (`main`) without credentials, runs the selected scene with `--device CUDA`, and writes frames to `/kaggle/working/output`. Kernel `id` is a placeholder (`YOUR_KAGGLE_USERNAME/inside-the-machine-gpu`) until the user fills in their Kaggle username.
+- Task 7: Added `render/README.md` - documents `kaggle kernels push -p render/`, status checks, fetching frames with `kaggle kernels output ... -p render/out/kaggle`, the config constants in `render_notebook.py`, and using a second Kaggle account through `KAGGLE_CONFIG_DIR` on PowerShell, cmd, and bash. Credentials stay outside the repo.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
 
-- Nothing. Tasks 1-6 are complete and pushed. The first preview workflow run is still executing on GitHub Actions (run history: https://github.com/N-A-I-T-I-K/blender-cloud/actions).
+- Nothing. Tasks 1-7 are complete and pushed.
 
 ## Next Steps
 
-- Task 7: Add `render/README.md` - `kaggle kernels push -p render/`, `kaggle kernels output`, and second Kaggle account via `KAGGLE_CONFIG_DIR`.
 - Task 8: Add `scenes/cpu_cutaway.py` - CPU package/die/heat-spreader/pins cutaway, slow camera orbit, 8 seconds at 30 fps, seamless loop.
 - Task 9: Final commit and push, then hand over the manual checklist (repo secrets, first Actions job, first Kaggle kernel).
 - Manual after handoff: replace `YOUR_KAGGLE_USERNAME` in `render/kernel-metadata.json`, authenticate the Kaggle CLI outside the repo, run `kaggle kernels push -p render/`, then fetch frames with `kaggle kernels output`.
+
+## Verified Cloud Run
+
+- GitHub Actions `Preview Render` run `50220696761` (commit `1616710`) completed with **success** on all steps, including `Install Blender`, `Render preview frame on CPU`, and `Upload preview frame artifact` (`preview-frame` artifact containing `render/out/frame.png`).
+- Earlier run `50220674454` was superseded/cancelled by the workflow's concurrency group when the cleanup commit was pushed; it is not a failure.
