@@ -18,12 +18,13 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 8: Added `scenes/cpu_cutaway.py` - first Inside The Machine scene: green package PCB, blue silicon die on a gold die-attach pad, metallic heat spreader with a quarter cut away (three quadrants + perimeter skirt walls), 14x14 gold pin grid built as one bmesh object, dark studio platform and floating CPU tilt, four area lights plus a camera-ray/reflection split world, and a 45 deg-started linear 360 deg camera orbit over 240 frames (8 s at 30 fps, 1.5 deg per frame) so frame 240 flows into frame 1 seamlessly. Accepts the same CLI flags as `scene.py`, defaults to 1280x720 at 32 samples into `render/out/cpu_cutaway/frame_####.png`, and renders the full loop in one command.
 - Task 9: Final commit and push; repo is clean and all tasks are complete.
 - Task 10: Added `.github/workflows/render-cutaway.yml` — manual trigger with inputs for frame start, frame end, samples (default 32), and resolution percentage (default 50). Renders `scenes/cpu_cutaway.py` on Cycles CPU with denoising on and uploads frames as artifact. Second job assembles frames into MP4 (30 fps) with ffmpeg. Test run: frames 1-10 at 25% resolution.
-- Task 11: Added `scenes/supra_drift.py` — cinematic 60-second Supra MK5 drift scene. Low-poly car, sunset road, dynamic lighting, tire smoke, dust, and smooth cinematic camera tracking through 6 shots (wide establishing → low-angle tracking → drift → brake moment → slow-mo exit → final sunset). Renders on GitHub Actions via `render-supra-drift.yml` (1800 frames @ 30fps, 32 samples, 50% resolution, denoising on).
+- Task 11: Added `scenes/supra_drift.py` — cinematic 60-second Supra MK5 drift scene. Low-poly car, sunset road, dynamic lighting, tire smoke, dust, and smooth cinematic camera tracking through 6 shots (wide establishing → low-angle tracking → drift → brake moment → slow-mo exit → final sunset). Renders on GitHub Actions via `render-supra-drift.yml` (1800 frames @ 30fps, 32 samples, 50% resolution, denoising on). All bugs fixed: tuple→Vector .normalized() crash, Blender 4.x Specular socket, per-frame render loop, camera track-to, python-exit-code, resolution-%.
+- Task 12: Supra drift scene closed — ready for full 1800-frame render.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
 
-- Supra drift scene: fixed tuple→Vector .normalized() crash, Blender 4.x Specular socket, per-frame render loop, camera track-to, python-exit-code, resolution-%. Ready for test run.
+- Nothing. Tasks 1-12 complete.
 
 ## Next Steps (manual, outside the repo)
 
