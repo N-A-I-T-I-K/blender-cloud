@@ -264,11 +264,11 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
         ),
         "die": make_material(
             "SiliconDie",
-            (0.04, 0.10, 0.30),
-            metallic=0.55,
-            roughness=0.16,
-            emission=(0.02, 0.055, 0.18),
-            emission_strength=0.8,
+            (0.03, 0.075, 0.24),
+            metallic=0.4,
+            roughness=0.2,
+            emission=(0.01, 0.035, 0.14),
+            emission_strength=0.35,
         ),
         "spreader": make_material(
             "HeatSpreaderMetal",
@@ -280,7 +280,10 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
             "GoldPins", (0.90, 0.62, 0.18), metallic=1.0, roughness=0.24
         ),
         "platform": make_material(
-            "StudioPlatform", (0.012, 0.014, 0.02), metallic=0.0, roughness=0.58
+            "StudioPlatform",
+            (0.004, 0.005, 0.008),
+            metallic=0.0,
+            roughness=0.5,
         ),
     }
 
