@@ -1,0 +1,65 @@
+name: Preview Render
+
+on:
+  push:
+    paths:
+      - "scenes/**"
+      - ".github/workflows/preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Cycles CPU preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      BLENDER_VERSION: "4.2.3"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 \
+            libxkbcommon0 libsm6 libice6 libegl1 libgomp1
+
+      - name: Install Blender
+        run: |
+          set -euo pipefail
+          BLENDER_URL="https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          mkdir -p "$HOME/blender"
+          curl -fsSL --retry 3 -o /tmp/blender.tar.xz "$BLENDER_URL"
+          tar -xJf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
+          echo "$HOME/blender" >> "$GITHUB_PATH"
+          "$HOME/blender/blender" --version
+
+      - name: Render preview frame on CPU
+        run: |
+          set -euo pipefail
+          blender -b -P scenes/scene.py -- \
+            --device CPU \
+            --samples 8 \
+            --start-frame 1 \
+            --end-frame 1 \
+            --resolution-x 960 \
+            --resolution-y 540 \
+            --output-dir render/out
+
+      - name: Upload preview frame artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-frame
+          path: render/out/frame.png
+          if-no-files-found: error
+          retention-days: 14
