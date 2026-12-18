@@ -71,6 +71,8 @@ jobs:
 
           echo "Rendering Supra drift frames ${START}-${END} at ${RESOLUTION_PCT}% resolution, ${SAMPLES} samples..."
 
+          mkdir -p render/out/supra_drift
+
           blender -b -P scenes/supra_drift.py -- \
             --device CPU \
             --samples "$SAMPLES" \
@@ -81,7 +83,10 @@ jobs:
             --output-dir render/out/supra_drift
 
       - name: List rendered frames
-        run: ls -la render/out/supra_drift/
+        run: |
+          mkdir -p render/out/supra_drift
+          ls -la render/out/supra_drift/
+          echo "Frame count: $(ls render/out/supra_drift/frame_*.png 2>/dev/null | wc -l)"
 
       - name: Upload frames artifact
         uses: actions/upload-artifact@v4
