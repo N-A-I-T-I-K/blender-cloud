@@ -1,0 +1,129 @@
+name: Render Cutaway (CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      frame-start:
+        description: "First frame to render (1-240)"
+        type: number
+        default: 1
+        minimum: 1
+        maximum: 240
+      frame-end:
+        description: "Last frame to render (1-240)"
+        type: number
+        default: 10
+        minimum: 1
+        maximum: 240
+      samples:
+        description: "Cycles samples per frame"
+        type: number
+        default: 32
+        minimum: 1
+      resolution-percentage:
+        description: "Resolution percentage (25, 50, 75, 100)"
+        type: number
+        default: 50
+        minimum: 10
+        maximum: 100
+        step: 10
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render frames ${{ github.event.inputs.frame-start }}-${{ github.event.inputs.frame-end }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      BLENDER_VERSION: "4.2.3"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 \
+            libxkbcommon0 libsm6 libice6 libegl1 libgomp1
+
+      - name: Install Blender
+        run: |
+          set -euo pipefail
+          BLENDER_URL="https://download.blender.org/release/Blender4.2/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          mkdir -p "$HOME/blender"
+          curl -fsSL --retry 3 -o /tmp/blender.tar.xz "$BLENDER_URL"
+          tar -xJf /tmp/blender.tar.xz -C "$HOME/blender" --strip-components=1
+          echo "$HOME/blender" >> "$GITHUB_PATH"
+          "$HOME/blender/blender" --version
+
+      - name: Render CPU cutaway frames
+        run: |
+          set -euo pipefail
+          RESOLUTION_PCT="${{ github.event.inputs.resolution-percentage }}"
+          SAMPLES="${{ github.event.inputs.samples }}"
+          START="${{ github.event.inputs.frame-start }}"
+          END="${{ github.event.inputs.frame-end }}"
+
+          echo "Rendering frames ${START}-${END} at ${RESOLUTION_PCT}% resolution, ${SAMPLES} samples..."
+
+          blender -b -P scenes/cpu_cutaway.py -- \
+            --device CPU \
+            --samples "$SAMPLES" \
+            --start-frame "$START" \
+            --end-frame "$END" \
+            --resolution-x 1280 \
+            --resolution-y 720 \
+            --output-dir render/out/cutaway
+
+      - name: Upload frames artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cutaway-frames
+          path: render/out/cutaway/frame_*.png
+          if-no-files-found: error
+          retention-days: 14
+
+  assemble:
+    name: Assemble MP4 (30 fps)
+    runs-on: ubuntu-latest
+    needs: render
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download frames
+        uses: actions/download-artifact@v4
+        with:
+          name: cutaway-frames
+          path: render/out/cutaway
+
+      - name: Assemble MP4 with ffmpeg
+        run: |
+          set -euo pipefail
+          OUTPUT="render/out/cutaway/cutaway.mp4"
+
+          ffmpeg -y \
+            -framerate 30 \
+            -pattern_type glob \
+            -i 'render/out/cutaway/frame_*.png' \
+            -c:v libx264 \
+            -pix_fmt yuv420p \
+            "$OUTPUT"
+
+          echo "Assembled MP4: $OUTPUT"
+          ls -lh "$OUTPUT"
+
+      - name: Upload MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cutaway-video
+          path: render/out/cutaway/cutaway.mp4
+          if-no-files-found: error
+          retention-days: 14

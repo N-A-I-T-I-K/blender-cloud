@@ -1,6 +1,6 @@
 {
-  "id": "YOUR_KAGGLE_USERNAME/inside-the-machine-gpu",
-  "title": "Inside The Machine GPU Render",
+  "id": "neelambhapkar1987/blender-cloud-render",
+  "title": "Blender Cloud Render",
   "code_file": "render_notebook.py",
   "language": "python",
   "kernel_type": "script",

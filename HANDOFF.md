@@ -17,13 +17,16 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 7: Added `render/README.md` - documents `kaggle kernels push -p render/`, status checks, fetching frames with `kaggle kernels output ... -p render/out/kaggle`, the config constants in `render_notebook.py`, and using a second Kaggle account through `KAGGLE_CONFIG_DIR` on PowerShell, cmd, and bash. Credentials stay outside the repo.
 - Task 8: Added `scenes/cpu_cutaway.py` - first Inside The Machine scene: green package PCB, blue silicon die on a gold die-attach pad, metallic heat spreader with a quarter cut away (three quadrants + perimeter skirt walls), 14x14 gold pin grid built as one bmesh object, dark studio platform and floating CPU tilt, four area lights plus a camera-ray/reflection split world, and a 45 deg-started linear 360 deg camera orbit over 240 frames (8 s at 30 fps, 1.5 deg per frame) so frame 240 flows into frame 1 seamlessly. Accepts the same CLI flags as `scene.py`, defaults to 1280x720 at 32 samples into `render/out/cpu_cutaway/frame_####.png`, and renders the full loop in one command.
 - Task 9: Final commit and push; repo is clean and all tasks are complete.
+- Task 10: Added `.github/workflows/render-cutaway.yml` — manual trigger with inputs for frame start, frame end, samples (default 32), and resolution percentage (default 50). Renders `scenes/cpu_cutaway.py` on Cycles CPU with denoising on and uploads frames as artifact. Second job assembles frames into MP4 (30 fps) with ffmpeg. Test run: frames 1-10 at 25% resolution.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
 
-- Nothing. Tasks 1-9 are complete and pushed.
+- `render-cutaway.yml` workflow added for final renders on GitHub Actions (see below).
 
 ## Next Steps (manual, outside the repo)
+
+- **Kaggle account B**: too new to run notebooks yet. When ready, retry with `kaggle kernels push -p render/`. Until then, use GitHub Actions for final renders.
 
 - **Repo secrets**: none are required by the current public-repo workflows (`.github/workflows/preview.yml` uses no secrets). Never commit tokens or `kaggle.json`; `.gitignore` blocks `kaggle.json` and output folders.
 - **First Actions job**: already verified - `Preview Render` runs completed with **success** (see Verified Cloud Runs below). To re-run one manually: GitHub repo -> Actions -> Preview Render -> Run workflow, or `gh workflow run preview.yml`, then `gh run list --workflow preview.yml --limit 3` and `gh run view <id>`.
