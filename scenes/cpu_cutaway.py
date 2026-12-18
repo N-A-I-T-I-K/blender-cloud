@@ -51,11 +51,11 @@ FPS = 30
 LOOP_SECONDS = 8
 TOTAL_FRAMES = FPS * LOOP_SECONDS  # 240
 
-BASE_CAMERA_ANGLE = math.radians(35.0)  # start looking into the cutaway
+BASE_CAMERA_ANGLE = math.radians(45.0)  # start looking into the cutaway
 CAMERA_RADIUS = 11.5
 CAMERA_HEIGHT = 6.0
 TARGET_HEIGHT = 1.25
-CAMERA_LENS_MM = 50.0
+CAMERA_LENS_MM = 58.0
 
 # Heat spreader dimensions (local CPU model space)
 SPREADER_HALF = 1.95
@@ -128,6 +128,8 @@ def make_material(
     base_color: tuple[float, float, float],
     metallic: float,
     roughness: float,
+    emission: tuple[float, float, float] | None = None,
+    emission_strength: float = 0.0,
 ) -> bpy.types.Material:
     """Create a simple Principled BSDF material."""
     material = bpy.data.materials.new(name=name)
@@ -137,6 +139,15 @@ def make_material(
         bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
         bsdf.inputs["Metallic"].default_value = metallic
         bsdf.inputs["Roughness"].default_value = roughness
+        if emission is not None:
+            emission_input = bsdf.inputs.get("Emission Color")
+            if emission_input is None:
+                emission_input = bsdf.inputs.get("Emission")
+            if emission_input is not None:
+                emission_input.default_value = (*emission, 1.0)
+            strength_input = bsdf.inputs.get("Emission Strength")
+            if strength_input is not None:
+                strength_input.default_value = emission_strength
     return material
 
 
@@ -246,22 +257,30 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
 
     materials = {
         "package": make_material(
-            "PackagePCB", (0.015, 0.085, 0.045), metallic=0.1, roughness=0.42
+            "PackagePCB", (0.02, 0.13, 0.065), metallic=0.05, roughness=0.38
+        ),
+        "die_attach": make_material(
+            "DieAttach", (0.55, 0.32, 0.12), metallic=0.9, roughness=0.3
         ),
         "die": make_material(
-            "SiliconDie", (0.012, 0.028, 0.075), metallic=0.85, roughness=0.12
+            "SiliconDie",
+            (0.04, 0.10, 0.30),
+            metallic=0.55,
+            roughness=0.16,
+            emission=(0.02, 0.055, 0.18),
+            emission_strength=0.8,
         ),
         "spreader": make_material(
             "HeatSpreaderMetal",
-            (0.55, 0.58, 0.63),
+            (0.72, 0.75, 0.80),
             metallic=1.0,
-            roughness=0.24,
+            roughness=0.27,
         ),
         "pins": make_material(
-            "GoldPins", (0.83, 0.56, 0.16), metallic=1.0, roughness=0.22
+            "GoldPins", (0.90, 0.62, 0.18), metallic=1.0, roughness=0.24
         ),
         "platform": make_material(
-            "StudioPlatform", (0.02, 0.024, 0.035), metallic=0.1, roughness=0.5
+            "StudioPlatform", (0.012, 0.014, 0.02), metallic=0.0, roughness=0.58
         ),
     }
 
@@ -287,11 +306,20 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
         bevel=0.035,
     )
 
-    # Silicon die on top of the package
+    # Die attach pad + silicon die on top of the package (sized to read
+    # clearly through the cutaway opening)
+    add_box(
+        "DieAttach",
+        (2.35, 2.35, 0.03),
+        (0.0, 0.0, 0.195),
+        materials["die_attach"],
+        parent=cpu_root,
+        bevel=0.012,
+    )
     add_box(
         "Die",
-        (1.7, 1.7, 0.09),
-        (0.0, 0.0, 0.225),
+        (2.05, 2.05, 0.10),
+        (0.0, 0.0, 0.26),
         materials["die"],
         parent=cpu_root,
         bevel=0.02,
@@ -342,7 +370,7 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
     # Dark studio platform under the floating CPU
     bpy.ops.mesh.primitive_cylinder_add(
         vertices=96,
-        radius=3.2,
+        radius=2.9,
         depth=0.10,
         location=(0.0, 0.0, -0.05),
     )
@@ -360,27 +388,35 @@ def build_cutaway() -> tuple[bpy.types.Object, list[bpy.types.Object]]:
     lights = [
         add_area_light(
             "KeyLight",
-            (7.0, -6.0, 9.5),
+            (7.0, -7.0, 6.0),
             target,
-            energy=1600.0,
-            size=6.0,
-            color=(1.0, 0.96, 0.9),
+            energy=1500.0,
+            size=5.5,
+            color=(1.0, 0.95, 0.88),
+        ),
+        add_area_light(
+            "TopLight",
+            (0.0, 0.0, 9.0),
+            target,
+            energy=800.0,
+            size=8.0,
+            color=(0.9, 0.95, 1.0),
         ),
         add_area_light(
             "FillLight",
-            (-7.5, -3.0, 5.5),
+            (-8.0, -2.0, 4.5),
             target,
-            energy=700.0,
+            energy=600.0,
             size=5.0,
-            color=(0.72, 0.82, 1.0),
+            color=(0.70, 0.82, 1.0),
         ),
         add_area_light(
             "RimLight",
-            (0.5, 8.0, 7.5),
+            (1.0, 8.0, 7.0),
             target,
-            energy=1300.0,
+            energy=1200.0,
             size=4.0,
-            color=(0.75, 0.85, 1.0),
+            color=(0.72, 0.84, 1.0),
         ),
     ]
 
@@ -450,7 +486,7 @@ def configure_scene(scene: bpy.types.Scene, args: argparse.Namespace) -> None:
         scene.view_settings.look = "AgX - Medium High Contrast"
     except TypeError:
         pass
-    scene.view_settings.exposure = 0.25
+    scene.view_settings.exposure = 0.15
 
 
 def build_scene(args: argparse.Namespace) -> bpy.types.Scene:
@@ -458,13 +494,30 @@ def build_scene(args: argparse.Namespace) -> bpy.types.Scene:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
+    # World: dark backdrop for camera rays, brighter blue-grey studio
+    # environment for reflections and fill light so metals never go black.
     world = bpy.data.worlds.new(name="CutawayWorld")
     world.use_nodes = True
     scene.world = world
-    background = world.node_tree.nodes.get("Background")
-    if background is not None:
-        background.inputs["Color"].default_value = (0.01, 0.015, 0.03, 1.0)
-        background.inputs["Strength"].default_value = 0.35
+    nodes = world.node_tree.nodes
+    links = world.node_tree.links
+    nodes.clear()
+
+    output = nodes.new("ShaderNodeOutputWorld")
+    backdrop = nodes.new("ShaderNodeBackground")
+    backdrop.inputs["Color"].default_value = (0.008, 0.012, 0.022, 1.0)
+    backdrop.inputs["Strength"].default_value = 1.0
+
+    environment = nodes.new("ShaderNodeBackground")
+    environment.inputs["Color"].default_value = (0.09, 0.12, 0.18, 1.0)
+    environment.inputs["Strength"].default_value = 0.8
+
+    light_path = nodes.new("ShaderNodeLightPath")
+    mix_shader = nodes.new("ShaderNodeMixShader")
+    links.new(light_path.outputs["Is Camera Ray"], mix_shader.inputs["Fac"])
+    links.new(environment.outputs["Background"], mix_shader.inputs[1])
+    links.new(backdrop.outputs["Background"], mix_shader.inputs[2])
+    links.new(mix_shader.outputs["Shader"], output.inputs["Surface"])
 
     camera_rig, _lights = build_cutaway()
     animate_camera_rig(camera_rig)
