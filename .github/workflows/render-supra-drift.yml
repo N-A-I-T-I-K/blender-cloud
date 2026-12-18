@@ -70,6 +70,7 @@ jobs:
           END="${{ github.event.inputs.frame-end }}"
 
           echo "Rendering Supra drift frames ${START}-${END} at ${RESOLUTION_PCT}% resolution, ${SAMPLES} samples..."
+          echo "Working directory: $(pwd)"
 
           mkdir -p render/out/supra_drift
 
@@ -84,15 +85,18 @@ jobs:
 
       - name: List rendered frames
         run: |
+          echo "Current directory: $(pwd)"
           mkdir -p render/out/supra_drift
           ls -la render/out/supra_drift/
-          echo "Frame count: $(ls render/out/supra_drift/frame_*.png 2>/dev/null | wc -l)"
+          echo "Frame count: $(find render/out/supra_drift -name 'frame_*.png' 2>/dev/null | wc -l)"
 
       - name: Upload frames artifact
         uses: actions/upload-artifact@v4
         with:
           name: supra-drift-frames
-          path: render/out/supra_drift/frame_*.png
+          path: |
+            render/out/supra_drift/frame_*.png
+            render/out/supra_drift/frame.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -111,6 +115,13 @@ jobs:
         with:
           name: supra-drift-frames
           path: render/out/supra_drift
+
+      - name: List downloaded frames
+        if: always()
+        run: |
+          mkdir -p render/out/supra_drift
+          ls -la render/out/supra_drift/
+          echo "Frame count: $(find render/out/supra_drift -name 'frame_*.png' 2>/dev/null | wc -l)"
 
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
