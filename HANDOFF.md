@@ -15,17 +15,18 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 - Task 5: Added `.github/workflows/preview.yml` - triggered on pushes touching `scenes/**` or the workflow (and `workflow_dispatch`); installs Blender 4.2.3 on `ubuntu-latest`, runs `blender -b -P scenes/scene.py` on Cycles CPU with 8 samples at 960x540, and uploads `render/out/frame.png` as the `preview-frame` artifact.
 - Task 6: Added `render/render_notebook.py` and `render/kernel-metadata.json` - Kaggle script kernel with `enable_gpu: true` and `enable_internet: true`; installs Blender 4.2.3 and runtime libraries, clones `N-A-I-T-I-K/blender-cloud` (`main`) without credentials, runs the selected scene with `--device CUDA`, and writes frames to `/kaggle/working/output`. Kernel `id` is a placeholder (`YOUR_KAGGLE_USERNAME/inside-the-machine-gpu`) until the user fills in their Kaggle username.
 - Task 7: Added `render/README.md` - documents `kaggle kernels push -p render/`, status checks, fetching frames with `kaggle kernels output ... -p render/out/kaggle`, the config constants in `render_notebook.py`, and using a second Kaggle account through `KAGGLE_CONFIG_DIR` on PowerShell, cmd, and bash. Credentials stay outside the repo.
+- Task 8: Added `scenes/cpu_cutaway.py` - first Inside The Machine scene: green package PCB, dark silicon die, metallic heat spreader with a quarter cut away (three quadrants + perimeter skirt walls), 14x14 gold pin grid built as one bmesh object, dark studio platform, three-point area lighting, and a 35 deg-started linear 360 deg camera orbit over 240 frames (8 s at 30 fps, 1.5 deg per frame) so frame 240 flows into frame 1 seamlessly. Accepts the same CLI flags as `scene.py`, defaults to `render/out/cpu_cutaway/frame_####.png`, and can render the full loop in one command.
 - Repository created and pushed: `https://github.com/N-A-I-T-I-K/blender-cloud` (branch `main`).
 
 ## In Progress
 
-- Nothing. Tasks 1-7 are complete and pushed.
+- Nothing. Tasks 1-8 are complete and pushed; final task 9 handoff and any cloud smoke verification for the cutaway remain.
 
 ## Next Steps
 
-- Task 8: Add `scenes/cpu_cutaway.py` - CPU package/die/heat-spreader/pins cutaway, slow camera orbit, 8 seconds at 30 fps, seamless loop.
 - Task 9: Final commit and push, then hand over the manual checklist (repo secrets, first Actions job, first Kaggle kernel).
 - Manual after handoff: replace `YOUR_KAGGLE_USERNAME` in `render/kernel-metadata.json`, authenticate the Kaggle CLI outside the repo, run `kaggle kernels push -p render/`, then fetch frames with `kaggle kernels output`.
+- For the cutaway on Kaggle, edit `render/render_notebook.py` constants to `SCENE = "scenes/cpu_cutaway.py"`, `START_FRAME = 1`, `END_FRAME = 240`, and raise `SAMPLES` if desired before pushing.
 
 ## Verified Cloud Run
 
