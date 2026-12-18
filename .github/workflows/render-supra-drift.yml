@@ -72,8 +72,6 @@ jobs:
           echo "Rendering Supra drift frames ${START}-${END} at ${RESOLUTION_PCT}% resolution, ${SAMPLES} samples..."
           echo "Working directory: $(pwd)"
 
-          mkdir -p render/out/supra_drift
-
           blender -b -P scenes/supra_drift.py -- \
             --device CPU \
             --samples "$SAMPLES" \
@@ -83,21 +81,20 @@ jobs:
             --resolution-y 720 \
             --output-dir render/out/supra_drift
 
-      - name: List rendered frames
+      - name: List all PNG files
         run: |
-          echo "Current directory: $(pwd)"
-          mkdir -p render/out/supra_drift
-          ls -la render/out/supra_drift/
-          echo "Frame count: $(find render/out/supra_drift -name 'frame_*.png' 2>/dev/null | wc -l)"
+          echo "=== Working directory ==="
+          pwd
+          echo "=== All PNG files ==="
+          find . -name "*.png" -type f | head -20
+          echo "=== render/out/supra_drift ==="
+          ls -la render/out/supra_drift/ 2>/dev/null || echo "Directory not found"
 
       - name: Upload frames artifact
         uses: actions/upload-artifact@v4
         with:
           name: supra-drift-frames
-          path: |
-            render/out/supra_drift/frame_*.png
-            render/out/supra_drift/frame.png
-          if-no-files-found: warn
+          path: render/out/supra_drift/
           retention-days: 14
 
   assemble:
