@@ -338,12 +338,23 @@ def build_road() -> None:
     output = nodes.new("ShaderNodeOutputWorld")
     grad = nodes.new("ShaderNodeTexGradient")
     grad.gradient_type = "LINEAR"
-    nodes.link(grad.outputs["Fac"], output.inputs["Surface"])
 
     bg = nodes.new("ShaderNodeBackground")
     bg.inputs["Color"].default_value = (0.6, 0.35, 0.25, 1.0)
     bg.inputs["Strength"].default_value = 1.5
+
+    # Connect background to output
     links.new(bg.outputs["Background"], output.inputs["Surface"])
+
+    # Gradient drives color via a MixRGB node
+    mix = nodes.new("ShaderNodeMixRGB")
+    mix.inputs["Fac"].default_value = 0.5
+    # Top color (purple)
+    mix.inputs[1].default_value = (0.35, 0.15, 0.35, 1.0)
+    # Bottom color (warm yellow)
+    mix.inputs[2].default_value = (0.95, 0.60, 0.30, 1.0)
+    links.new(grad.outputs["Fac"], mix.inputs["Fac"])
+    links.new(mix.outputs["Color"], output.inputs["Surface"])
 
     # Gradient texture coordinates
     co = nodes.new("ShaderNodeTexCoord")
@@ -522,8 +533,9 @@ def build_scene(args: argparse.Namespace) -> tuple[bpy.types.Scene, bpy.types.Ob
     scene = bpy.context.scene
 
     # ── Clear existing collections ────────────────────────────────
-    for col in scene.collection.children.values():
-        scene.collection.objects.unlink(col.objects[0])
+    for col in list(scene.collection.children.values()):
+        if col.objects:
+            scene.collection.objects.unlink(col.objects[0])
         bpy.data.collections.remove(col)
 
     # ── Build elements ────────────────────────────────────────────
@@ -593,7 +605,9 @@ def update_frame(scene: bpy.types.Scene, car: bpy.types.Object, frame: int) -> N
         wheels_parent.rotation_euler = (0, 0, math.radians(wheel_rot))
 
     # Camera position and aim
-    cx, cy, cz, tx, ty, tz, fov = get_camera_state(frame)
+    cam_state = get_camera_state(frame)
+    cx, cy, cz = cam_state[0], cam_state[1], cam_state[2]
+    fov = cam_state[6]
     camera = scene.camera
     camera.location = (cx, cy, cz)
     camera.data.lens = fov
@@ -601,10 +615,11 @@ def update_frame(scene: bpy.types.Scene, car: bpy.types.Object, frame: int) -> N
     # Particle system visibility (only during drift)
     smoke_start = 540
     smoke_end = 1320
-    for ps in [p for p in bpy.context.scene.particle_systems]:
-        if "Smoke" in ps.name or "Dust" in ps.name:
-            ps.settings.frame_start = smoke_start
-            ps.settings.frame_end = smoke_end
+    for obj in bpy.context.scene.objects:
+        for ps in obj.particle_systems:
+            if "Smoke" in ps.name or "Dust" in ps.name:
+                ps.settings.frame_start = smoke_start
+                ps.settings.frame_end = smoke_end
 
 
 # ── Render ────────────────────────────────────────────────────────
