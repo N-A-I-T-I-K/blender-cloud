@@ -23,7 +23,7 @@ Render 3D machine cutaways in the cloud for the Inside The Machine YouTube serie
 
 ## In Progress
 
-- Supra drift scene: fixed render loop (per-frame update, camera track-to, python-exit-code), resolution-percentage now used. Ready for test run.
+- Supra drift scene: fixed tuple→Vector .normalized() crash, Blender 4.x Specular socket, per-frame render loop, camera track-to, python-exit-code, resolution-%. Ready for test run.
 
 ## Next Steps (manual, outside the repo)
 

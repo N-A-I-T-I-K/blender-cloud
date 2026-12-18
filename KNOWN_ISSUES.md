@@ -146,6 +146,26 @@
 
 ---
 
+### 13. Tuple vs Vector `.normalized()` (CRASH at import)
+
+**Problem**: `SUN_DIR = (0.5, -0.3, -0.8).normalized()` uses a plain tuple's `.normalized()` method, which doesn't exist. Crashes with `AttributeError: 'tuple' object has no attribute 'normalized'` at module import time.
+
+**Fix**: `SUN_DIR = Vector((0.5, -0.3, -0.8)).normalized()`.
+
+**Related files**: `scenes/supra_drift.py:93`
+
+---
+
+### 14. Blender 4.x socket name changes
+
+**Problem**: Blender 4.x renamed "Specular" to "Specular IOR Level" on Principled BSDF. Direct indexing `bsdf.inputs["Specular"]` may raise KeyError.
+
+**Fix**: Use `.get("Specular IOR Level") or .get("Specular")` for forward compatibility.
+
+**Related files**: `scenes/supra_drift.py:412`
+
+---
+
 ## Patterns to Follow
 
 ### Upload/Download Artifacts

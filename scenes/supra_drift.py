@@ -90,7 +90,7 @@ SUNSET_SKY_TOP = (0.35, 0.15, 0.35)       # purple
 SUNSET_SKY_MID = (0.75, 0.35, 0.20)       # orange
 SUNSET_SKY_BOT = (0.95, 0.60, 0.30)       # warm yellow
 SUN_COLOR = (1.0, 0.70, 0.35)             # golden sun
-SUN_DIR = (0.5, -0.3, -0.8).normalized()  # low angle
+SUN_DIR = Vector((0.5, -0.3, -0.8)).normalized()  # low angle
 FILL_COLOR = (0.25, 0.20, 0.45)           # purple-blue fill
 TAILLIGHT_COLOR = (1.0, 0.10, 0.05)       # red glow
 ROAD_COLOR = (0.12, 0.12, 0.14)           # dark asphalt
@@ -409,7 +409,9 @@ def build_tire_smoke() -> list[bpy.types.ParticleSystem]:
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (0.8, 0.75, 0.70, 0.3)
         bsdf.inputs["Alpha"].default_value = 0.3
-        bsdf.inputs["Specular"].default_value = 0.1
+        spec = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
+        if spec:
+            spec.default_value = 0.1
         bsdf.inputs["Roughness"].default_value = 0.9
 
     # Particles at rear wheels
